@@ -1,0 +1,8 @@
+# Overrides src/main/resources/application.yaml during tests
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          initial-interval: 100ms
+          max-interval: 200ms

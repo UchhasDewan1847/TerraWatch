@@ -1,0 +1,7 @@
+name,latitude,longitude,timezone,alert_level,contacts
+Narayanganj Dye House,23.62,90.50,Asia/Dhaka,DANGER,supervisor@demo.test manager@demo.test
+Khulna Jute Mill,22.82,89.55,Asia/Dhaka,DANGER,manager@demo.test
+Rajshahi Brick Field,24.37,88.60,Asia/Dhaka,EXTREME_CAUTION,manager@demo.test
+Athens Rooftop Project,37.98,23.73,Europe/Athens,EXTREME_CAUTION,manager@demo.test
+Wrong Place,123.45,90.40,Asia/Dhaka,DANGER,manager@demo.test
+Unknown Contact,23.80,90.40,Asia/Dhaka,DANGER,nobody@demo.test

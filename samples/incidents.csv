@@ -1,0 +1,9 @@
+reference,site,occurred_at,type,lost_days,description
+OLD-101,Gazipur Factory,2024-04-20 14:15,HEAT_ILLNESS,2,"Dizzy at the loading dock, rested in the shade"
+OLD-102,Gazipur Factory,2024-04-28 14:10,HEAT_ILLNESS,1,Fainted near the boiler room
+OLD-103,Gazipur Factory,2024-04-27 07:30,NEAR_MISS,0,Pallet slipped from a forklift
+OLD-104,Chattogram Warehouse,2024-04-26 13:05,INJURY,4,Fell from a ladder during the afternoon shift
+OLD-105,Seville Construction Site,2023-08-23 17:20,HEAT_ILLNESS,3,Heat exhaustion on the roof
+OLD-105,Seville Construction Site,2023-08-23 17:20,HEAT_ILLNESS,3,Entered twice in the old system
+OLD-106,Closed Workshop,2022-03-01 10:00,INJURY,0,This site no longer exists
+OLD-107,Gazipur Factory,31/04/2024,INJURY,0,The date is written differently

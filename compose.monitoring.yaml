@@ -1,0 +1,89 @@
+# Watches the services. Optional, because it needs about 400 MB more memory:
+# docker compose -f compose.yaml -f compose.monitoring.yaml up -d
+x-traced: &traced
+  environment:
+    TRACING_ENABLED: "true"
+    TRACING_URL: http://jaeger:4318/v1/traces
+
+services:
+  gateway: *traced
+  core: *traced
+  ingestion: *traced
+  notification: *traced
+  assistant: *traced
+
+  prometheus: # stores numbers and checks the alert rules
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d", "--storage.tsdb.retention.size=1GB"]
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 256m
+    restart: on-failure
+
+  alertmanager: # groups alerts and sends one email for many problems
+    image: prom/alertmanager:v0.35.1
+    configs: [{ source: alertmanager, target: /etc/alertmanager/alertmanager.yml }]
+    ports: ["127.0.0.1:9093:9093"]
+    mem_limit: 64m
+    restart: on-failure
+
+  grafana: # shows it
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_USER: terrawatch
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-terrawatch}
+      GF_USERS_DEFAULT_THEME: light
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/terrawatch.json
+    volumes:
+      - ./infra/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 384m
+    restart: on-failure
+
+  jaeger: # follows one request through all services. Keeps the last 5000 in memory
+    image: jaegertracing/jaeger:2.23.0
+    command: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces=5000"]
+    ports: ["127.0.0.1:16686:16686"]
+    mem_limit: 192m
+    restart: on-failure
+
+configs:
+  alertmanager:
+    content: |
+      global:
+        smtp_smarthost: ${MAIL_HOST:-mailpit}:${MAIL_PORT:-1025}
+        smtp_from: ${ALERTS_FROM:-alerts@terrawatch.test}
+        smtp_auth_username: '${MAIL_USERNAME:-}'
+        smtp_auth_password: '${MAIL_PASSWORD:-}'
+        smtp_require_tls: ${MAIL_AUTH:-false}
+      route:
+        receiver: operators
+        group_by: [severity]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 12h
+        routes:
+          - matchers: [severity = "urgent"]
+            group_wait: 10s
+            repeat_interval: 1h
+      inhibit_rules: # if core is down, everything it reports is only a consequence
+        - source_matchers: [alertname = "ServiceDown", job = "core"]
+          target_matchers: [alertname =~ "ManyErrors|EmailsWaiting"]
+      receivers:
+        - name: operators
+          email_configs:
+            - to: ${OPERATOR_EMAIL:-operator@demo.test}
+              send_resolved: true
+              headers:
+                Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.severity }}: {{ range .Alerts }}{{ .Annotations.summary }}. {{ end }}'
+
+volumes:
+  prometheus-data:

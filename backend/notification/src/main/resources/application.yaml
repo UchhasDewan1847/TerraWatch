@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: notification
+  config:
+    import: classpath:terrawatch-common.yaml,classpath:terrawatch-core-client.yaml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/terrawatch_notification}
+    username: ${DB_USERNAME:terrawatch_notification}
+    password: ${DB_PASSWORD:terrawatch_notification}
+    hikari:
+      maximum-pool-size: 4
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-retries: 4
+          initial-interval: 2s
+          multiplier: 3
+          max-interval: 30s
+  mongodb:
+    # Short timeouts, so a chat request fails quickly when MongoDB is down
+    uri: ${MONGODB_URI:mongodb://terrawatch:terrawatch@localhost:27017/terrawatch?authSource=admin&serverSelectionTimeoutMS=2000&connectTimeoutMS=2000&socketTimeoutMS=5000}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${MAIL_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${MAIL_AUTH:false}
+      "[mail.smtp.starttls.required]": ${MAIL_AUTH:false} # never send a password unencrypted
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+management:
+  health: # emails wait and chat shows an error, but the rest still works
+    mail:
+      enabled: false
+    mongodb:
+      enabled: false
+server:
+  port: 8083
+terrawatch:
+  security:
+    public-paths:
+      - GET /ws # the token is checked in the first message
+  live:
+    origin: ${WEB_URL:http://localhost:5173} # the only website that may open live connections
+  notification:
+    from: ${MAIL_FROM:TerraWatch <alerts@terrawatch.test>}
+    web-url: ${WEB_URL:http://localhost:5173}

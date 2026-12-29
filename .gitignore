@@ -1,0 +1,24 @@
+.DS_Store
+.idea/
+.vscode/
+.env
+*.log
+
+# Built or downloaded again when needed
+target/
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+/ml/models/
+/backend/data/
+
+# AWS: the state file contains details of your account
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+/release.tgz

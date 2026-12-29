@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stops one service in Docker, so that you can run it yourself and set breakpoints:
+#   ./run-in-ide notification
+# "docker compose up -d" brings everything back into Docker.
+cd "$(dirname "$0")" || exit 1
+here=http://host.docker.internal # how a container calls this computer
+case "$1" in
+	core) export CORE_URL=$here:8081 class=CoreApplication ;;
+	notification) export NOTIFICATION_URL=$here:8083 class=NotificationApplication ;;
+	assistant) export ASSISTANT_URL=$here:8084 class=AssistantApplication ;;
+	ingestion) class=IngestionApplication ;;
+	*) echo "Usage: ./run-in-ide core|ingestion|notification|assistant" >&2; exit 1 ;;
+esac
+docker compose -f compose.yaml -f compose.ide.yaml up -d --scale "$1=0" || exit 1
+echo
+echo "Now start $class in your IDE, or in the folder backend:"
+echo "  ./mvnw install -DskipTests && ./mvnw -pl $1 spring-boot:run"

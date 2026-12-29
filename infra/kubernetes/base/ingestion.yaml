@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion
+  labels: { kind: java } # gets everything in java.yaml too
+spec:
+  # Two would both ask the public sources. A short pause during an update does no harm
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: ingestion }
+  template:
+    metadata:
+      labels: { app: ingestion }
+    spec:
+      containers:
+        - name: app
+          image: terrawatch-ingestion
+          ports:
+            - { name: http, containerPort: 8082 }
+          env:
+            - { name: MONGODB_URI, valueFrom: { secretKeyRef: { name: terrawatch, key: MONGODB_URI } } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 384Mi } # no limit for the processor: starting needs much of it
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ingestion }
+spec:
+  selector: { app: ingestion }
+  ports: [{ name: http, port: 8082, targetPort: http }]

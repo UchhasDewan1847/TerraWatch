@@ -1,0 +1,7 @@
+# Used by ./run-in-ide. Opens the services to programs on this computer, so a service that
+# runs in the IDE can reach the others.
+services:
+  core: { ports: ["127.0.0.1:8081:8081"] }
+  ingestion: { ports: ["127.0.0.1:8082:8082"] }
+  notification: { ports: ["127.0.0.1:8083:8083"] }
+  assistant: { ports: ["127.0.0.1:8084:8084"] }

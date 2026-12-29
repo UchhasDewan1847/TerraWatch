@@ -1,0 +1,11 @@
+#!/bin/sh
+# Opens the admin shell, or runs one command: ./terrawatch-admin jobs list
+root=$(cd "$(dirname "$0")" && pwd) || exit 1
+jar="$root/cli/target/terrawatch-cli.jar"
+if [ ! -f "$jar" ] || [ -n "$(find "$root/cli/src" "$root/cli/pom.xml" -newer "$jar" -print | head -n 1)" ]; then
+	echo "Building the admin tool..." >&2
+	"$root/backend/mvnw" -q -f "$root/cli/pom.xml" package -DskipTests || exit 1
+	touch "$jar" # Maven gives every jar the same old date
+fi
+if [ -n "$JAVA_HOME" ]; then java="$JAVA_HOME/bin/java"; else java=java; fi
+exec "$java" -XX:TieredStopAtLevel=1 -jar "$jar" "$@"

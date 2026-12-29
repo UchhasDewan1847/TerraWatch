@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant
+  labels: { kind: java } # gets everything in java.yaml too
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: assistant }
+  template:
+    metadata:
+      labels: { app: assistant }
+    spec:
+      containers:
+        - name: app
+          image: terrawatch-assistant
+          ports:
+            - { name: http, containerPort: 8084 }
+          env:
+            - { name: DB_URL, valueFrom: { configMapKeyRef: { name: terrawatch, key: ASSISTANT_DB_URL } } }
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: terrawatch, key: ASSISTANT_DB_PASSWORD } } }
+            - { name: ANTHROPIC_API_KEY, valueFrom: { secretKeyRef: { name: terrawatch, key: ANTHROPIC_API_KEY, optional: true } } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 384Mi } # no limit for the processor: starting needs much of it
+---
+apiVersion: v1
+kind: Service
+metadata: { name: assistant }
+spec:
+  selector: { app: assistant }
+  ports: [{ name: http, port: 8084, targetPort: http }]

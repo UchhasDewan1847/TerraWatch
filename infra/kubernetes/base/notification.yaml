@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  labels: { kind: java } # gets everything in java.yaml too
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: notification }
+  template:
+    metadata:
+      labels: { app: notification }
+    spec:
+      containers:
+        - name: app
+          image: terrawatch-notification
+          ports:
+            - { name: http, containerPort: 8083 }
+          env:
+            - { name: DB_URL, valueFrom: { configMapKeyRef: { name: terrawatch, key: NOTIFICATION_DB_URL } } }
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: terrawatch, key: NOTIFICATION_DB_PASSWORD } } }
+            - { name: MONGODB_URI, valueFrom: { secretKeyRef: { name: terrawatch, key: MONGODB_URI } } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 384Mi } # no limit for the processor: starting needs much of it
+---
+apiVersion: v1
+kind: Service
+metadata: { name: notification }
+spec:
+  selector: { app: notification }
+  ports: [{ name: http, port: 8083, targetPort: http }]

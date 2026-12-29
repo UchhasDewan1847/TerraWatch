@@ -1,0 +1,24 @@
+# For services that ask core
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: terrawatch # only compared with the token
+          jwk-set-uri: ${CORE_URL:http://localhost:8081}/internal/keys # to check signatures
+terrawatch:
+  core:
+    url: ${CORE_URL:http://localhost:8081}
+    timeout: 3s
+resilience4j:
+  circuitbreaker:
+    instances:
+      core:
+        sliding-window-size: 10 # looks at the last 10 calls
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50 # percent
+        wait-duration-in-open-state: 10s # then a few calls may try again
+        permitted-number-of-calls-in-half-open-state: 2
+        ignore-exceptions: # the question was wrong, not core
+          - org.springframework.web.client.HttpClientErrorException
+        automatic-transition-from-open-to-half-open-enabled: true

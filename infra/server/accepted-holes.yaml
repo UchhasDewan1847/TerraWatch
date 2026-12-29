@@ -1,0 +1,5 @@
+# Security holes that do not affect us, with the reason. Everything else stops a release
+vulnerabilities:
+  - id: CVE-2025-68121
+    paths: [usr/local/bin/gosu]
+    statement: About TLS connections. gosu only switches the user when PostgreSQL starts, and opens none

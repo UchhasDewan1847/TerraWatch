@@ -1,0 +1,7 @@
+# GitHub opens a pull request when something we use has a newer version. The pipeline tests it
+version: 2
+updates:
+  - { package-ecosystem: maven, directories: [/backend, /cli], schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: uv, directory: /ml, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }

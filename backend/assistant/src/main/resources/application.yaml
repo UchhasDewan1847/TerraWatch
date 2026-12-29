@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: assistant
+  config:
+    import: classpath:terrawatch-common.yaml,classpath:terrawatch-core-client.yaml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/terrawatch_assistant}
+    username: ${DB_USERNAME:terrawatch_assistant}
+    password: ${DB_PASSWORD:terrawatch_assistant}
+    hikari:
+      maximum-pool-size: 4
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:} # empty: no AI, the application uses fixed texts instead
+      timeout: 60s
+      max-retries: 1
+      chat:
+        model: ${AI_MODEL:claude-opus-5-6}
+        max-tokens: 8000 # includes the thinking that comes before an answer
+    vectorstore:
+      pgvector:
+        table-name: guidance_passage
+        dimensions: 384
+        initialize-schema: false # Flyway owns the schema
+server:
+  port: 8084
+terrawatch:
+  security:
+    public-paths: []
+  ml: # the Python service in the folder ml
+    url: ${ML_URL:http://localhost:8001}
+    timeout: 60s
+  prediction:
+    enabled: true
+  assistant: # every answer costs money, so there are limits
+    daily-limit: 200 # requests to Claude for everyone together
+    questions-per-company: 60 # in a day
+    questions-per-user: 20 # in an hour

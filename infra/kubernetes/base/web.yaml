@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: terrawatch-web
+          ports: [{ name: http, containerPort: 80 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL], add: [NET_BIND_SERVICE] }
+          readinessProbe:
+            httpGet: { path: /index.html, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: temporary, mountPath: /data }
+            - { name: temporary, mountPath: /config }
+      volumes:
+        - name: temporary
+          emptyDir: {}
+---
+# The only way in from outside
+apiVersion: v1
+kind: Service
+metadata: { name: web }
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local # keeps the address of the visitor
+  selector: { app: web }
+  ports: [{ name: http, port: 80, targetPort: http }]

@@ -1,0 +1,19 @@
+spring:
+  main:
+    banner-mode: off
+    web-application-type: none
+  shell:
+    history:
+      enabled: false # typed commands are not written to a file
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 30s
+logging:
+  level:
+    root: warn
+    org.springframework.boot.SpringApplication: off # CliApplication prints the reason instead
+terrawatch:
+  url: ${TERRAWATCH_URL:http://localhost:8080}
+  email: ${TERRAWATCH_EMAIL:} # for scripts. In the shell, use "login" instead
+  password: ${TERRAWATCH_PASSWORD:}

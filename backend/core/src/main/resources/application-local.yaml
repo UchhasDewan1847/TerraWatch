@@ -1,0 +1,11 @@
+# Used by ./mvnw spring-boot:run. Also creates demo accounts, see DemoUsers.
+terrawatch:
+  auth:
+    secure-cookie: false # Safari rejects secure cookies on http://localhost
+    platform-admin:
+      email: operator@demo.test
+      password: terrawatch-demo
+  worksafe:
+    escalate-after: 1m # short, so you can watch it happen
+  inbox:
+    enabled: true

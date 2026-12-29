@@ -1,0 +1,151 @@
+# The differences on a server. Used together with the other two files by infra/server/deploy.sh.
+# ":?" stops the start if a value is missing, so no default password can slip in.
+name: terrawatch
+
+x-server: &server
+  build: !reset null
+  restart: always
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging # otherwise logs fill the disk
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-infrastructure: &infrastructure
+  restart: always
+  ports: !reset []
+  logging: *logging
+
+services:
+  web: # the only one that the internet can reach
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-web:${VERSION:?}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy-data:/data # certificates
+    networks:
+      default: { ipv4_address: 172.30.0.2 }
+    mem_limit: 64m
+
+  gateway:
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-gateway:${VERSION:?}
+    ports: !reset []
+    environment:
+      TRUSTED_PROXY: 172.30.0.2 # believe only our web server about visitors' addresses
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  core:
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-core:${VERSION:?}
+    volumes: !reset []
+    environment:
+      SPRING_PROFILES_ACTIVE: ""
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?}
+      INTERNAL_KEY: ${INTERNAL_KEY:?}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      PLATFORM_ADMIN_EMAIL: ${OPERATOR_EMAIL:?}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?}
+
+  ingestion:
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-ingestion:${VERSION:?}
+    environment:
+      INTERNAL_KEY: ${INTERNAL_KEY:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      MONGODB_URI: &mongodb mongodb://terrawatch:${MONGODB_PASSWORD:?}@mongodb:27017/terrawatch?authSource=admin&serverSelectionTimeoutMS=2000&connectTimeoutMS=2000&socketTimeoutMS=5000
+
+  notification:
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-notification:${VERSION:?}
+    environment:
+      INTERNAL_KEY: ${INTERNAL_KEY:?}
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      MONGODB_URI: *mongodb
+      WEB_URL: ${WEB_URL:?}
+      MAIL_HOST: ${MAIL_HOST:-mailpit} # until a real mail server is set
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_AUTH: ${MAIL_AUTH:-false}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-TerraWatch <alerts@terrawatch.test>}
+
+  assistant:
+    <<: *server
+    image: ${REGISTRY:?}/terrawatch-assistant:${VERSION:?}
+    environment:
+      INTERNAL_KEY: ${INTERNAL_KEY:?}
+      DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  databases:
+    image: ${REGISTRY:?}/terrawatch-postgres:${VERSION:?}
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      NOTIFICATION_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      ASSISTANT_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+
+  postgres:
+    <<: *infrastructure
+    image: ${REGISTRY:?}/terrawatch-postgres:${VERSION:?}
+    build: !reset null
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+
+  ml:
+    <<: [*infrastructure, *server]
+    build: !reset null
+    image: ${REGISTRY:?}/terrawatch-ml:${VERSION:?}
+    ports: !reset []
+
+  rabbitmq:
+    <<: *infrastructure
+    environment:
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+
+  kafka:
+    <<: *infrastructure
+
+  mongodb:
+    <<: *infrastructure
+    environment:
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:?}
+
+  redis:
+    <<: *infrastructure
+    command: ["redis-server", "--save", "", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru", "--requirepass", "${REDIS_PASSWORD:?}"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH='${REDIS_PASSWORD:?}' redis-cli ping | grep PONG"]
+
+  # Their pages stay on the server itself. Reach them through a tunnel, see docs/09-aws.md
+  mailpit:
+    restart: always
+    logging: *logging
+    ports: !override ["127.0.0.1:8025:8025"]
+  prometheus: { restart: always, logging: *logging }
+  alertmanager: { restart: always, logging: *logging }
+  jaeger: { restart: always, logging: *logging }
+  grafana:
+    restart: always
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?}
+
+networks:
+  default:
+    ipam:
+      config:
+        # The others get addresses from the upper half, so nobody takes that of "web"
+        - { subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }
+
+volumes:
+  caddy-data:

@@ -1,0 +1,6 @@
+# Overrides src/main/resources/application.yaml during tests
+terrawatch:
+  usgs:
+    enabled: false # tests must not call real services
+  weather:
+    retry-interval: 1h # tests start it themselves

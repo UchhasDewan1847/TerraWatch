@@ -1,0 +1,75 @@
+# Run: see "Test the alert rules" in docs/08-operations.md
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: core stops
+    interval: 1m
+    input_series:
+      - { series: 'up{job="core"}', values: "1 1 0 0 0 0 0" }
+      - { series: 'up{job="assistant"}', values: "0x6" }
+    alert_rule_test:
+      - { eval_time: 3m, alertname: ServiceDown, exp_alerts: [] } # a restart is no reason to wake anyone
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: urgent, job: core }
+            exp_annotations:
+              summary: core is down
+              description: "Heat alerts or their emails may not work. Start with: docker compose ps, then docker compose logs core"
+      - { eval_time: 6m, alertname: OptionalServiceDown, exp_alerts: [] }
+
+  - name: forecasts get old, and two copies of core report it once
+    interval: 1m
+    input_series:
+      - { series: 'terrawatch_forecast_age_seconds{instance="a"}', values: "7000x3 9000x10" }
+      - { series: 'terrawatch_forecast_age_seconds{instance="b"}', values: "7000x3 9000x10" }
+    alert_rule_test:
+      - { eval_time: 3m, alertname: ForecastsTooOld, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: ForecastsTooOld
+        exp_alerts:
+          - exp_labels: { severity: urgent }
+            exp_annotations:
+              summary: Some forecasts are 2h 30m 0s old
+              description: "New heat would not be noticed. Normally they are at most 30 minutes old. Look at the ingestion service and at open-meteo.com"
+
+  - name: messages fail or wait
+    interval: 1m
+    input_series:
+      - { series: 'rabbitmq_queue_messages{queue="notification.email.failed"}', values: "0 0 2" }
+      - { series: 'rabbitmq_queue_messages{queue="notification.email"}', values: "3 0 3 0 3" }
+      - { series: 'terrawatch_outbox_age_seconds', values: "0 60 120 180 240 301 361 421" }
+    alert_rule_test:
+      - { eval_time: 1m, alertname: FailedMessages, exp_alerts: [] }
+      - eval_time: 2m
+        alertname: FailedMessages
+        exp_alerts:
+          - exp_labels: { severity: urgent, queue: notification.email.failed }
+            exp_annotations:
+              summary: "Failed messages in notification.email.failed: 2"
+              description: "They will not be tried again by themselves. Emails: ./terrawatch-admin emails failed, then emails replay"
+      - { eval_time: 4m, alertname: EmailsWaiting, exp_alerts: [] } # they are moving
+      - { eval_time: 5m, alertname: MessagesStuck, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: MessagesStuck
+        exp_alerts:
+          - exp_labels: { severity: urgent }
+            exp_annotations:
+              summary: Messages have been waiting for 6m 1s
+              description: "Emails about heat are not sent. Can core reach RabbitMQ?"
+
+  - name: errors matter if there are many of them
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="core",status="200"}', values: "0+100x20" }
+      - { series: 'http_server_requests_seconds_count{service="core",status="500"}', values: "0+20x20" }
+      - { series: 'http_server_requests_seconds_count{service="assistant",status="200"}', values: "0+1x20" }
+      - { series: 'http_server_requests_seconds_count{service="assistant",status="503"}', values: "0+1x20" }
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_labels: { severity: warning, service: core }
+            exp_annotations:
+              summary: 16.67% of the answers from core are errors
+              description: "Find an example in Jaeger, or in the log of the service."

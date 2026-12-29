@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ml }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ml }
+  template:
+    metadata:
+      labels: { app: ml }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ml
+          image: terrawatch-ml
+          ports: [{ name: http, containerPort: 8000 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          resources:
+            requests: { cpu: 100m, memory: 320Mi }
+            limits: { memory: 448Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ml }
+spec:
+  selector: { app: ml }
+  ports: [{ name: http, port: 8000, targetPort: http }]

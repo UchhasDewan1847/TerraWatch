@@ -1,0 +1,32 @@
+# Prometheus asks every service for its numbers and stores them
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: [gateway:9080] }]
+  - job_name: core
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: [core:8081] }]
+  - job_name: ingestion
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: [ingestion:8082] }]
+  - job_name: notification
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: [notification:8083] }]
+  - job_name: assistant
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: [assistant:8084] }]
+  - job_name: rabbitmq
+    metrics_path: /metrics/per-object # with the length of each queue
+    static_configs: [{ targets: [rabbitmq:15692] }]

@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { kind: java } # gets everything in java.yaml too
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      containers:
+        - name: app
+          image: terrawatch-gateway
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: health, containerPort: 9080 }
+          env:
+            - { name: TRUSTED_PROXY, valueFrom: { configMapKeyRef: { name: terrawatch, key: POD_NETWORK } } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 384Mi } # no limit for the processor: starting needs much of it
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gateway }
+spec:
+  selector: { app: gateway }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+# More copies when they are busy
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: gateway }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: gateway }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: AverageValue, averageValue: 500m } }
+---
+# When somebody empties a machine for maintenance, one copy must keep running
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: gateway }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: gateway }

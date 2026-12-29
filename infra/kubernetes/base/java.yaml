@@ -1,0 +1,45 @@
+# Added to every Java service by kustomization.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: every-java-service
+spec:
+  template:
+    spec:
+      enableServiceLinks: false # Kubernetes would add variables that look like our own
+      automountServiceAccountToken: false # they never talk to Kubernetes
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          envFrom:
+            - configMapRef: { name: terrawatch-services }
+          env:
+            - { name: INTERNAL_KEY, valueFrom: { secretKeyRef: { name: terrawatch, key: INTERNAL_KEY } } }
+            - { name: RABBITMQ_PASSWORD, valueFrom: { secretKeyRef: { name: terrawatch, key: RABBITMQ_PASSWORD } } }
+            - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: terrawatch, key: REDIS_PASSWORD, optional: true } } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: temporary, mountPath: /tmp }
+          startupProbe: # up to 5 minutes, then the other two take over
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe: # "no" means: send me no visitors now
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+          livenessProbe: # "no" means: restart me. It never looks at the database, a restart would not repair that
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 15
+          lifecycle:
+            preStop: # others need a moment to notice that this copy is leaving
+              sleep: { seconds: 5 }
+      volumes:
+        - name: temporary
+          emptyDir: { sizeLimit: 200Mi }

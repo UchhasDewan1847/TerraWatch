@@ -1,0 +1,29 @@
+# What is the same in every cluster. Databases and brokers are not here: they run outside,
+# as managed services or on their own servers. An overlay such as ../local must add the
+# ConfigMaps "terrawatch" and "terrawatch-services" and the Secret "terrawatch".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: terrawatch
+resources:
+  - gateway.yaml
+  - core.yaml
+  - ingestion.yaml
+  - notification.yaml
+  - assistant.yaml
+  - ml.yaml
+  - web.yaml
+  - network.yaml
+patches:
+  - path: java.yaml
+    target: { kind: Deployment, labelSelector: kind=java }
+  - # Only the gateway answers health questions on a port of its own
+    target: { kind: Deployment, name: gateway }
+    patch: |
+      - { op: replace, path: /spec/template/spec/containers/0/startupProbe/httpGet/port, value: health }
+      - { op: replace, path: /spec/template/spec/containers/0/readinessProbe/httpGet/port, value: health }
+      - { op: replace, path: /spec/template/spec/containers/0/livenessProbe/httpGet/port, value: health }
+  - # The drop folder for imports. Each copy has its own, so in a cluster use the upload page instead
+    target: { kind: Deployment, name: core }
+    patch: |
+      - { op: add, path: /spec/template/spec/volumes/-, value: { name: inbox, emptyDir: { sizeLimit: 200Mi } } }
+      - { op: add, path: /spec/template/spec/containers/0/volumeMounts/-, value: { name: inbox, mountPath: /app/data } }

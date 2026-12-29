@@ -1,0 +1,224 @@
+# Local development only. These credentials must never be used on a server.
+#
+# docker compose up -d --build     starts everything; the application is on port 8080
+# To run one service in the IDE instead, see docs/07-microservices.md, section 1
+
+x-service: &service # what all our own services have in common
+  mem_limit: 384m
+  restart: on-failure
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:$$PORT/actuator/health"]
+    interval: 30s
+    timeout: 5s
+    retries: 5
+    start_period: 90s
+    start_interval: 3s
+
+services:
+  # ---- Our own services. Only the gateway can be reached from outside ----
+
+  gateway:
+    <<: *service
+    image: terrawatch-gateway
+    build: { context: backend, target: gateway }
+    environment:
+      PORT: 9080 # health and numbers are not on the public port
+      CORE_URL: ${CORE_URL:-http://core:8081}
+      NOTIFICATION_URL: ${NOTIFICATION_URL:-http://notification:8083}
+      ASSISTANT_URL: ${ASSISTANT_URL:-http://assistant:8084}
+      REDIS_HOST: redis
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  core:
+    <<: *service
+    image: terrawatch-core
+    mem_limit: 448m
+    build: { context: backend, target: core }
+    environment:
+      PORT: 8081
+      SPRING_PROFILES_ACTIVE: local # demo accounts and short waiting times
+      DB_URL: jdbc:postgresql://postgres:5432/terrawatch
+      RABBITMQ_HOST: rabbitmq
+      KAFKA_SERVERS: kafka:19092
+      REDIS_HOST: redis
+    volumes:
+      - ./backend/data/inbox:/app/data/inbox
+    depends_on: &data
+      databases: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+
+  ingestion:
+    <<: *service
+    image: terrawatch-ingestion
+    build: { context: backend, target: ingestion }
+    environment:
+      PORT: 8082
+      CORE_URL: ${CORE_URL:-http://core:8081}
+      RABBITMQ_HOST: rabbitmq
+      KAFKA_SERVERS: kafka:19092
+      REDIS_HOST: redis
+      MONGODB_URI: &mongodb mongodb://terrawatch:terrawatch@mongodb:27017/terrawatch?authSource=admin&serverSelectionTimeoutMS=2000&connectTimeoutMS=2000&socketTimeoutMS=5000
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  notification:
+    <<: *service
+    image: terrawatch-notification
+    build: { context: backend, target: notification }
+    environment:
+      PORT: 8083
+      CORE_URL: ${CORE_URL:-http://core:8081}
+      DB_URL: jdbc:postgresql://postgres:5432/terrawatch_notification
+      RABBITMQ_HOST: rabbitmq
+      REDIS_HOST: redis
+      MONGODB_URI: *mongodb
+      MAIL_HOST: mailpit
+    depends_on: *data
+
+  assistant:
+    <<: *service
+    image: terrawatch-assistant
+    build: { context: backend, target: assistant }
+    environment:
+      PORT: 8084
+      CORE_URL: ${CORE_URL:-http://core:8081}
+      DB_URL: jdbc:postgresql://postgres:5432/terrawatch_assistant
+      RABBITMQ_HOST: rabbitmq
+      REDIS_HOST: redis
+      ML_URL: http://ml:8000
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SPRING_AI_ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+    depends_on: *data
+
+  databases: # runs once, creates what is missing, and stops
+    image: terrawatch-postgres:17
+    entrypoint: ["sh", "/create-databases.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: terrawatch
+      PGPASSWORD: terrawatch
+      PGDATABASE: terrawatch
+    volumes:
+      - ./infra/postgres/create-databases.sh:/create-databases.sh:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # ---- What they use ----
+
+  postgres:
+    image: terrawatch-postgres:17
+    build: infra/postgres # adds pgvector
+    environment:
+      POSTGRES_DB: terrawatch
+      POSTGRES_USER: terrawatch
+      POSTGRES_PASSWORD: terrawatch
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terrawatch"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq # the data folder is named after the host, so keep it fixed
+    environment:
+      RABBITMQ_DEFAULT_USER: terrawatch
+      RABBITMQ_DEFAULT_PASS: terrawatch
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672" # admin page
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kafka:
+    image: apache/kafka-native:4.4.0 # needs far less memory than the Java version
+    user: root # only inside the container, because Docker creates the data folder for root
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Kafka tells its clients where to connect, so programs on this computer and
+      # programs in containers each need an address that works for them
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTAINERS://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,CONTAINERS://kafka:19092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,CONTAINERS:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 512m
+
+  mongodb:
+    image: mongo:8.0
+    command: ["--wiredTigerCacheSizeGB", "0.25"] # the default would take half of the memory
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: terrawatch
+      MONGO_INITDB_ROOT_PASSWORD: terrawatch
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    mem_limit: 448m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  redis: # nothing here is needed after a restart, so nothing is written to disk
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    mem_limit: 80m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ml: # temperature prediction and text search
+    image: terrawatch-ml
+    build: ml
+    ports:
+      - "127.0.0.1:8001:8000"
+    mem_limit: 448m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  mailpit: # catches every email, so nothing reaches a real inbox
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025" # inbox page
+    mem_limit: 64m
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  kafka-data:
+  mongodb-data:

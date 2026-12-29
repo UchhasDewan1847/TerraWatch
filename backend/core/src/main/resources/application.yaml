@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: core
+  config:
+    import: classpath:terrawatch-common.yaml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/terrawatch}
+    username: ${DB_USERNAME:terrawatch}
+    password: ${DB_PASSWORD:terrawatch}
+    hikari:
+      maximum-pool-size: 10 # batch jobs hold a connection for each chunk
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Flyway owns the schema; Hibernate only checks it
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-retries: 4
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    admin:
+      operation-timeout: 5s # start without Kafka instead of waiting long for it
+      properties:
+        "[default.api.timeout.ms]": 5000
+        "[request.timeout.ms]": 4000
+    consumer:
+      auto-offset-reset: earliest # a new reader starts with everything that is still stored
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  batch:
+    job:
+      enabled: false # jobs start from the scheduler, an upload or the admin CLI, not at startup
+    jdbc:
+      initialize-schema: never # Flyway owns the schema
+server:
+  port: 8081
+terrawatch:
+  security:
+    public-paths:
+      - GET /api/v1/earthquakes/**
+      - POST /api/v1/auth/**
+      - GET /internal/keys
+  auth:
+    private-key: ${JWT_PRIVATE_KEY:} # RSA, PKCS#8; empty means a new one after every start
+    access-token-ttl: 15m
+    refresh-token-ttl: 14d
+    secure-cookie: true
+    max-attempts-per-account: 5 # failed sign-ins from one address in 15 minutes
+    max-attempts-per-address: 100 # all sign-ins from one address in 15 minutes
+    platform-admin: # created at startup if both are set and the account does not exist
+      email: ${PLATFORM_ADMIN_EMAIL:}
+      password: ${PLATFORM_ADMIN_PASSWORD:}
+  history:
+    url: https://archive-api.open-meteo.com/v1/archive
+    retry-delay: 5s
+  worksafe:
+    lead-time: 3h # how long before the heat starts the first person is told
+    escalate-after: 15m
+  jobs:
+    enabled: true
+  inbox: # a folder where other systems can drop CSV files
+    enabled: false
+    path: data/inbox
+    settle-time: 5s # ignore a file that may still be being written
+logging:
+  level:
+    "[org.apache.kafka]": warn # very talkative otherwise

@@ -1,0 +1,81 @@
+# Settings that are the same in every service behind the gateway. A service cannot
+# override them in its own file, but environment variables can.
+spring:
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 15s
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USERNAME:terrawatch}
+    password: ${RABBITMQ_PASSWORD:terrawatch}
+    connection-timeout: 2s
+    template:
+      observation-enabled: true # traces follow messages to the next service
+    publisher-confirm-type: simple # senders can wait until RabbitMQ has the message
+    listener:
+      simple:
+        observation-enabled: true
+        default-requeue-rejected: false # failed messages go to a dead-letter queue, if there is one
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      password: ${REDIS_PASSWORD:}
+      timeout: 1s # nothing in Redis is worth a longer wait
+      connect-timeout: 1s
+      repositories:
+        enabled: false
+  kafka:
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+  task:
+    execution:
+      mode: force # WebSockets bring their own executors, which would replace this one
+    scheduling:
+      pool:
+        size: 4 # so a slow job cannot delay an urgent one
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  forward-headers-strategy: native # the gateway tells us the real address of the visitor
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      service: ${spring.application.name}
+    distribution:
+      percentiles-histogram: # so Prometheus can calculate "95% are faster than"
+        "[http.server.requests]": true
+      maximum-expected-value:
+        "[http.server.requests]": 30s
+  observations:
+    enable: # these would fill the traces with noise
+      "[tasks.scheduled]": false
+      "[spring.security]": false
+  otlp:
+    metrics:
+      export:
+        enabled: false # Prometheus collects the numbers instead
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACING_URL:http://localhost:4318/v1/traces}
+  tracing:
+    export:
+      otlp:
+        enabled: ${TRACING_ENABLED:false}
+    sampling:
+      probability: ${TRACING_SHARE:1.0} # 1 follows every request. Use less with real traffic
+  health:
+    redis: # everything still works without it, only with less comfort
+      enabled: false
+terrawatch:
+  security:
+    internal-key: ${INTERNAL_KEY:only-for-local-development}

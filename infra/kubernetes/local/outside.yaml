@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: terrawatch }
+---
+# Kafka tells its clients to come back to "kafka:19092", so that name must exist here too
+apiVersion: v1
+kind: Service
+metadata: { name: kafka }
+spec:
+  type: ExternalName
+  externalName: kafka.spring-boot-aws.orb.local

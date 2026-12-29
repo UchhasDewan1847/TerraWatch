@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core
+  labels: { kind: java } # gets everything in java.yaml too
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: core }
+  template:
+    metadata:
+      labels: { app: core }
+    spec:
+      containers:
+        - name: app
+          image: terrawatch-core
+          ports:
+            - { name: http, containerPort: 8081 }
+          env:
+            - { name: DB_URL, valueFrom: { configMapKeyRef: { name: terrawatch, key: CORE_DB_URL } } }
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: terrawatch, key: CORE_DB_PASSWORD } } }
+            - { name: JWT_PRIVATE_KEY, valueFrom: { secretKeyRef: { name: terrawatch, key: JWT_PRIVATE_KEY } } }
+          resources:
+            requests: { cpu: 100m, memory: 320Mi }
+            limits: { memory: 448Mi } # no limit for the processor: starting needs much of it
+---
+apiVersion: v1
+kind: Service
+metadata: { name: core }
+spec:
+  selector: { app: core }
+  ports: [{ name: http, port: 8081, targetPort: http }]
+---
+# More copies when they are busy
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: core }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: core }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: AverageValue, averageValue: 500m } }
+---
+# When somebody empties a machine for maintenance, one copy must keep running
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: core }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: core }

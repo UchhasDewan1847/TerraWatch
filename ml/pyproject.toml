@@ -1,0 +1,32 @@
+[project]
+name = "terrawatch-ml"
+version = "0.1.0"
+description = "Small models for TerraWatch: temperature prediction and text search"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi",
+    "numpy",
+    "onnxruntime",
+    "scikit-learn",
+    "sentencepiece",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+python-preference = "only-managed" # do not depend on the Pythons of this computer
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

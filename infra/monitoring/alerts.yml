@@ -1,0 +1,92 @@
+# When the operators get an email. Every rule must be worth waking someone or at least
+# reading the next morning. A rule that people learn to ignore is worse than none.
+#
+# urgent: workers may not be warned. warning: look at it today.
+# Tested in alerts_test.yml
+groups:
+  - name: people-are-warned
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"gateway|core|notification|rabbitmq"} == 0
+        for: 2m
+        labels: { severity: urgent }
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "Heat alerts or their emails may not work. Start with: docker compose ps, then docker compose logs {{ $labels.job }}"
+
+      - alert: ForecastsTooOld
+        expr: max(terrawatch_forecast_age_seconds) > 2 * 3600
+        for: 5m
+        labels: { severity: urgent }
+        annotations:
+          summary: "Some forecasts are {{ $value | humanizeDuration }} old"
+          description: "New heat would not be noticed. Normally they are at most 30 minutes old. Look at the ingestion service and at open-meteo.com"
+
+      - alert: MessagesStuck
+        expr: max(terrawatch_outbox_age_seconds) > 300
+        for: 1m
+        labels: { severity: urgent }
+        annotations:
+          summary: "Messages have been waiting for {{ $value | humanizeDuration }}"
+          description: "Emails about heat are not sent. Can core reach RabbitMQ?"
+
+      - alert: EmailsWaiting
+        expr: sum(rabbitmq_queue_messages{queue="notification.email"}) > 0
+        for: 5m
+        labels: { severity: urgent }
+        annotations:
+          summary: "Emails waiting for more than 5 minutes: {{ $value }}"
+          description: "Does the notification service run, and does the mail server answer?"
+
+      - alert: FailedMessages
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~".+[.]failed"}) > 0
+        labels: { severity: urgent }
+        annotations:
+          summary: "Failed messages in {{ $labels.queue }}: {{ $value }}"
+          description: "They will not be tried again by themselves. Emails: ./terrawatch-admin emails failed, then emails replay"
+
+  - name: look-today
+    rules:
+      - alert: OptionalServiceDown
+        expr: up{job=~"ingestion|assistant"} == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "Known alerts still work. Without ingestion, forecasts get old."
+
+      - alert: SiteWithoutForecast
+        expr: max(terrawatch_sites_without_forecast) > 0
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Sites that never got a forecast: {{ $value }}"
+          description: "Is the position of a new site in a place that the weather service knows?"
+
+      - alert: ManyErrors
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.05
+          and sum by (service) (increase(http_server_requests_seconds_count{status=~"5.."}[5m])) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the answers from {{ $labels.service }} are errors"
+          description: "Find an example in Jaeger, or in the log of the service."
+
+      - alert: BrokenEarthquakeMessages
+        expr: increase(terrawatch_earthquakes_failed_total[1h]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Some earthquake messages could not be read"
+          description: "They are in the Kafka topic earthquakes-dlt. Did USGS change its format?"
+
+      - alert: MemoryAlmostFull
+        expr: |
+          sum by (service) (jvm_memory_used_bytes{area="heap"})
+            / sum by (service) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} uses {{ $value | humanizePercentage }} of its memory"
+          description: "Raise -Xmx, or look for a leak."

@@ -1,0 +1,9 @@
+# Overrides src/main/resources/application.yaml during tests
+spring:
+  ai:
+    anthropic:
+      api-key: test-key # for the fake server
+      max-retries: 0
+terrawatch:
+  prediction:
+    enabled: false # tests start it themselves

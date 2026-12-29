@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "content_type": "application/json"
+  },
+  "routing_key": "",
+  "payload_encoding": "string",
+  "payload": "{\"topic\": \"/topic/earthquakes\", \"payload\": \"{\\\"news\\\": true, \\\"earthquake\\\": {\\\"id\\\": 1, \\\"magnitude\\\": 5.4, \\\"place\\\": \\\"Practice\\\", \\\"depthKm\\\": 10, \\\"latitude\\\": 24.1, \\\"longitude\\\": 90.5, \\\"occurredAt\\\": \\\"2026-12-29T12:00:00Z\\\"}}\"}"
+}

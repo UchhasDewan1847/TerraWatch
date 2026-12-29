@@ -1,0 +1,19 @@
+# Overrides src/main/resources/application.yaml during tests
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          initial-interval: 100ms
+          max-interval: 200ms
+terrawatch:
+  auth:
+    max-attempts-per-address: 100000 # all tests share one address
+  history:
+    retry-delay: 1ms
+  jobs:
+    enabled: false # tests start the jobs themselves
+  inbox:
+    enabled: true
+    path: target/test-inbox/${random.uuid} # so test runs can work side by side
+    settle-time: 0s

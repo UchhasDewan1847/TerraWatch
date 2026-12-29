@@ -1,0 +1,54 @@
+# For trying it out on this computer, with the databases of compose.yaml. See docs/08-operations.md
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: terrawatch
+resources:
+  - ../base
+  - outside.yaml
+configMapGenerator:
+  - name: terrawatch-services # every Java service gets these
+    literals:
+      - CORE_URL=http://core:8081
+      - NOTIFICATION_URL=http://notification:8083
+      - ASSISTANT_URL=http://assistant:8084
+      - ML_URL=http://ml:8000
+      - RABBITMQ_HOST=host.docker.internal
+      - REDIS_HOST=host.docker.internal
+      - KAFKA_SERVERS=kafka:19092
+      - MAIL_HOST=host.docker.internal
+      - SPRING_PROFILES_ACTIVE=local
+  - name: terrawatch
+    literals:
+      - POD_NETWORK=192.168.194.0/24
+      - CORE_DB_URL=jdbc:postgresql://host.docker.internal:5433/terrawatch
+      - NOTIFICATION_DB_URL=jdbc:postgresql://host.docker.internal:5433/terrawatch_notification
+      - ASSISTANT_DB_URL=jdbc:postgresql://host.docker.internal:5433/terrawatch_assistant
+# Only for this computer. In a real cluster the values come from a secret store
+secretGenerator:
+  - name: terrawatch
+    literals:
+      - INTERNAL_KEY=only-for-local-development
+      - RABBITMQ_PASSWORD=terrawatch
+      - CORE_DB_PASSWORD=terrawatch
+      - NOTIFICATION_DB_PASSWORD=terrawatch_notification
+      - ASSISTANT_DB_PASSWORD=terrawatch_assistant
+      - MONGODB_URI=mongodb://terrawatch:terrawatch@host.docker.internal:27017/terrawatch?authSource=admin
+    files:
+      - JWT_PRIVATE_KEY=jwt.key # both copies of core must sign with the same key. Made by start.sh
+replicas: # 8 GB of memory is not enough for everything twice
+  - { name: gateway, count: 1 }
+  - { name: web, count: 1 }
+  - { name: ingestion, count: 0 }
+  - { name: notification, count: 0 }
+  - { name: assistant, count: 0 }
+  - { name: ml, count: 0 }
+patches:
+  - target: { kind: Deployment }
+    patch: |
+      - { op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never }
+  - target: { kind: HorizontalPodAutoscaler, name: gateway } # would start a second copy
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+  - target: { kind: PodDisruptionBudget, name: gateway }
+    patch: |
+      - { op: replace, path: /spec/minAvailable, value: 0 }

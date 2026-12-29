@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - { name: TerraWatch, type: file, options: { path: /etc/grafana/provisioning/dashboards } }
